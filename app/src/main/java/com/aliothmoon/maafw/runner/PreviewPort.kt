@@ -3,11 +3,11 @@ package com.aliothmoon.maafw.runner
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Surface
-import com.aliothmoon.maafw.ITextInputSink
 import com.aliothmoon.maafw.ITouchEventCallback
 import com.aliothmoon.maafw.RemoteService
 import com.aliothmoon.maafw.privileged.PrivilegedServicePort
 import com.aliothmoon.maafw.privileged.PrivilegedServiceState
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -67,8 +67,13 @@ interface PreviewPort {
     fun touchDown(x: Int, y: Int, contact: Int)
     fun touchMove(x: Int, y: Int, contact: Int)
     fun touchUp(x: Int, y: Int, contact: Int)
-    fun inputText(text: String)
-    fun clickKey(keyCode: Int)
+    fun sendText(
+        text: String,
+        onResult: (Boolean) -> Unit = {},
+        onFailure: (PreviewInputFailure) -> Unit = {},
+    )
+    fun sendKey(keyCode: Int, onFailure: (PreviewInputFailure) -> Unit = {})
+    fun clearPendingInput()
 }
 
 /**
@@ -87,8 +92,16 @@ class RemotePreviewPort(
     private val scope: CoroutineScope,
     private val servicePort: PrivilegedServicePort,
     private val touchPreviewEnabled: StateFlow<Boolean>,
-    private val textInputSink: (() -> ITextInputSink)? = null,
+    clipboard: ClipboardPort? = null,
+    mainDispatcher: CoroutineDispatcher? = null,
 ) : PreviewPort {
+
+    private val inputController = VirtualDisplayInputController(
+        scope = scope,
+        clipboard = clipboard,
+        remote = ServicePortRemoteInput(servicePort),
+        mainDispatcher = mainDispatcher,
+    )
 
     private val current = AtomicReference<Surface?>(null)
 
@@ -157,6 +170,7 @@ class RemotePreviewPort(
         }
         push(null)
         clearMarkers()
+        clearPendingInput()
     }
 
     override fun touchDown(x: Int, y: Int, contact: Int) = withService { it.touchDown(x, y, contact) }
@@ -165,15 +179,16 @@ class RemotePreviewPort(
 
     override fun touchUp(x: Int, y: Int, contact: Int) = withService { it.touchUp(x, y, contact) }
 
-    override fun inputText(text: String) {
-        if (text.isEmpty()) return
-        withService { service ->
-            textInputSink?.let { runCatching { service.setTextInputSink(it()) } }
-            service.inputText(text)
-        }
-    }
+    override fun sendText(
+        text: String,
+        onResult: (Boolean) -> Unit,
+        onFailure: (PreviewInputFailure) -> Unit,
+    ) = inputController.sendText(text, onResult, onFailure)
 
-    override fun clickKey(keyCode: Int) = withService { it.clickKey(keyCode) }
+    override fun sendKey(keyCode: Int, onFailure: (PreviewInputFailure) -> Unit) =
+        inputController.sendKey(keyCode, onFailure)
+
+    override fun clearPendingInput() = inputController.clear()
 
     /** 手动触摸是 oneway，发不出去就算了；预览本来就是尽力而为 */
     private inline fun withService(action: (RemoteService) -> Unit) {
@@ -198,9 +213,6 @@ class RemotePreviewPort(
         runCatching {
             service.setMonitorSurface(surface)
             service.setTouchCallback(callbackFor(surface))
-            if (surface != null) {
-                textInputSink?.let { service.setTextInputSink(it()) }
-            }
         }.onFailure { Timber.w(it, "setMonitorSurface failed") }
     }
 

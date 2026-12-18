@@ -215,9 +215,9 @@ interface RemoteService {
      */
     boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;
 
-    /** 预览上的手动文本输入：ASCII 走虚拟键盘键码，中文等非键盘字符经无障碍写入虚拟屏焦点输入框 */
-    oneway void inputText(String text) = 94;
+    /** 预览上的手动文本输入：可见 ASCII 直接键码注入，非 ASCII 返回 UNMAPPABLE 交由宿主剪贴板粘贴 */
+    int injectText(String text) = 94;
 
-    /** 预览上的手动单键点击（如退格、回车、返回） */
-    oneway void clickKey(int keyCode) = 95;
+    /** 预览上的手动单键发送（含 metaState，如退格、回车、粘贴） */
+    boolean sendKey(int keyCode, int metaState) = 95;
 }

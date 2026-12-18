@@ -110,6 +110,7 @@ import com.aliothmoon.maafw.schedule.ScheduleFixAction
 import com.aliothmoon.maafw.schedule.ScheduleHealthIssue
 import com.aliothmoon.maafw.schedule.ScheduleIntent
 import com.aliothmoon.maafw.schedule.ScheduleViewModel
+import com.aliothmoon.maafw.runner.PreviewInputFailure
 import com.aliothmoon.maafw.session.SessionEffect
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionViewModel
@@ -774,14 +775,37 @@ fun AppRoot(
         // 挂在 Scaffold 之外，才盖得住底部 tab 栏与系统栏
         val fullscreenResolution = state.previewResolution
         if (previewFullscreen && previewContent != null && fullscreenResolution != null) {
+            val notifyInputFailure: (PreviewInputFailure) -> Unit = { failure ->
+                val messageRes = when (failure) {
+                    PreviewInputFailure.SEND_FAILED -> R.string.preview_input_send_failed
+                    PreviewInputFailure.PASTE_UNSUPPORTED -> R.string.preview_input_paste_unsupported
+                }
+                Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_SHORT).show()
+            }
             FullscreenPreview(
                 resolution = fullscreenResolution,
                 onExit = { previewFullscreen = false },
                 onTouch = { x, y, action, contact ->
                     viewModel.onIntent(SessionIntent.PreviewTouch(x, y, action, contact))
                 },
-                onInputText = { text -> viewModel.onIntent(SessionIntent.PreviewInputText(text)) },
-                onKey = { keyCode -> viewModel.onIntent(SessionIntent.PreviewKey(keyCode)) },
+                onSendText = { text, onResult ->
+                    viewModel.onIntent(
+                        SessionIntent.PreviewInputText(
+                            text = text,
+                            onResult = onResult,
+                            onFailure = notifyInputFailure,
+                        ),
+                    )
+                },
+                onSendKey = { keyCode ->
+                    viewModel.onIntent(
+                        SessionIntent.PreviewKey(
+                            keyCode = keyCode,
+                            onFailure = notifyInputFailure,
+                        ),
+                    )
+                },
+                onClearInput = { viewModel.onIntent(SessionIntent.ClearPreviewInput) },
                 content = previewContent,
             )
         }

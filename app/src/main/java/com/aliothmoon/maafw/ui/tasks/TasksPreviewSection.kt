@@ -8,7 +8,6 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
-import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -22,30 +21,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.KeyboardHide
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,10 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,13 +47,11 @@ import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -87,6 +66,7 @@ import com.aliothmoon.maafw.ui.components.MaaPreviewSurface
 import com.aliothmoon.maafw.ui.components.MaaTouchOverlay
 import com.aliothmoon.maafw.ui.components.maaClickable
 import com.aliothmoon.maafw.ui.pip.LocalIsInPip
+import com.aliothmoon.maafw.ui.rememberInputFocusManager
 import kotlin.math.roundToInt
 
 /**
@@ -270,15 +250,17 @@ internal fun FullscreenPreview(
     resolution: DisplayResolution,
     onExit: () -> Unit,
     onTouch: (x: Int, y: Int, action: PreviewTouchAction, contact: Int) -> Unit,
-    onInputText: (String) -> Unit = {},
-    onKey: (Int) -> Unit = {},
+    onSendText: (text: String, onResult: (Boolean) -> Unit) -> Unit = { _, _ -> },
+    onSendKey: (Int) -> Unit = {},
+    onClearInput: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val activity = LocalContext.current.findActivity()
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
-    var keyboardVisible by remember { mutableStateOf(false) }
-    var inputText by remember { mutableStateOf("") }
+    val inputFocusManager = rememberInputFocusManager()
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var dock by remember { mutableStateOf(FloatingDock()) }
+    var isInputBarVisible by remember { mutableStateOf(false) }
+    val cutoutInsets = currentCutoutSafeInsetsPx()
 
     DisposableEffect(activity) {
         val controller = activity?.window?.let {
@@ -299,36 +281,33 @@ internal fun FullscreenPreview(
         onDispose { if (original != null) activity.requestedOrientation = original }
     }
 
-    LaunchedEffect(keyboardVisible) {
-        if (keyboardVisible) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        } else {
-            keyboardController?.hide()
-        }
+    DisposableEffect(Unit) {
+        onDispose { onClearInput() }
+    }
+
+    val dismissInputBar: () -> Unit = {
+        isInputBarVisible = false
+        inputFocusManager.clear()
+    }
+
+    val exitFullscreen: () -> Unit = {
+        dismissInputBar()
+        onExit()
     }
 
     BackHandler {
-        if (keyboardVisible) {
-            keyboardVisible = false
+        if (isInputBarVisible) {
+            dismissInputBar()
         } else {
-            onExit()
-        }
-    }
-
-    val submitInput: () -> Unit = {
-        if (inputText.isNotEmpty()) {
-            onInputText(inputText)
-            inputText = ""
-        } else {
-            onKey(KeyEvent.KEYCODE_ENTER)
+            exitFullscreen()
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .onSizeChanged { containerSize = it },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -340,151 +319,26 @@ internal fun FullscreenPreview(
             content()
         }
 
-        // 右上角：键盘开关按钮 + 退出全屏按钮，深色半透明胶囊衬底防亮背景看不清
-        Surface(
-            color = Color.Black.copy(alpha = 0.45f),
-            shape = CircleShape,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(MaaDesignTokens.Spacing.sm),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { keyboardVisible = !keyboardVisible },
-                ) {
-                    Icon(
-                        imageVector = if (keyboardVisible) {
-                            Icons.Outlined.KeyboardHide
-                        } else {
-                            Icons.Outlined.Keyboard
-                        },
-                        contentDescription = stringResource(
-                            if (keyboardVisible) {
-                                R.string.tasks_preview_hide_keyboard
-                            } else {
-                                R.string.tasks_preview_show_keyboard
-                            },
-                        ),
-                        tint = Color.White,
-                        modifier = Modifier.size(MaaDesignTokens.IconSize.md),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        keyboardVisible = false
-                        keyboardController?.hide()
-                        onExit()
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.tasks_preview_exit_fullscreen),
-                        tint = Color.White,
-                        modifier = Modifier.size(MaaDesignTokens.IconSize.md),
-                    )
-                }
-            }
-        }
+        FullscreenPreviewControls(
+            containerSize = containerSize,
+            cutout = cutoutInsets,
+            canInjectInput = true,
+            isInputBarVisible = isInputBarVisible,
+            dock = dock,
+            onDockChange = { dock = it },
+            onExitFullscreen = exitFullscreen,
+            onToggleInputBar = { isInputBarVisible = true },
+        )
 
-        if (keyboardVisible) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.82f),
+        if (isInputBarVisible) {
+            VirtualDisplayInputBar(
+                onSendText = onSendText,
+                onSendKey = onSendKey,
+                onDismiss = dismissInputBar,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .imePadding()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
-                        }
-                    },
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = MaaDesignTokens.Spacing.sm, vertical = MaaDesignTokens.Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.xs),
-                ) {
-                    IconButton(
-                        onClick = { onKey(KeyEvent.KEYCODE_BACK) },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.tasks_preview_keyboard_back),
-                            tint = Color.White,
-                            modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onKey(KeyEvent.KEYCODE_DEL) },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Backspace,
-                            contentDescription = stringResource(R.string.tasks_preview_keyboard_backspace),
-                            tint = Color.White,
-                            modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
-                        )
-                    }
-                    IconButton(
-                        onClick = { onKey(KeyEvent.KEYCODE_ENTER) },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardReturn,
-                            contentDescription = stringResource(R.string.tasks_preview_keyboard_enter),
-                            tint = Color.White,
-                            modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(38.dp)
-                            .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(19.dp))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (inputText.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.tasks_preview_keyboard_placeholder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.55f),
-                                maxLines = 1,
-                            )
-                        }
-                        BasicTextField(
-                            value = inputText,
-                            onValueChange = { inputText = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
-                            cursorBrush = SolidColor(Color.White),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(onSend = { submitInput() }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = submitInput,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Send,
-                            contentDescription = stringResource(R.string.tasks_preview_keyboard_send),
-                            tint = if (inputText.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.size(MaaDesignTokens.IconSize.sm),
-                        )
-                    }
-                }
-            }
+                    .align(Alignment.TopCenter)
+                    .padding(virtualDisplayInputBarPadding(cutoutInsets)),
+            )
         }
     }
 }
