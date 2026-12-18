@@ -3,6 +3,7 @@ package com.aliothmoon.maafw.runner
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.Surface
+import com.aliothmoon.maafw.ITextInputSink
 import com.aliothmoon.maafw.ITouchEventCallback
 import com.aliothmoon.maafw.RemoteService
 import com.aliothmoon.maafw.privileged.PrivilegedServicePort
@@ -66,6 +67,8 @@ interface PreviewPort {
     fun touchDown(x: Int, y: Int, contact: Int)
     fun touchMove(x: Int, y: Int, contact: Int)
     fun touchUp(x: Int, y: Int, contact: Int)
+    fun inputText(text: String)
+    fun clickKey(keyCode: Int)
 }
 
 /**
@@ -84,6 +87,7 @@ class RemotePreviewPort(
     private val scope: CoroutineScope,
     private val servicePort: PrivilegedServicePort,
     private val touchPreviewEnabled: StateFlow<Boolean>,
+    private val textInputSink: (() -> ITextInputSink)? = null,
 ) : PreviewPort {
 
     private val current = AtomicReference<Surface?>(null)
@@ -161,6 +165,16 @@ class RemotePreviewPort(
 
     override fun touchUp(x: Int, y: Int, contact: Int) = withService { it.touchUp(x, y, contact) }
 
+    override fun inputText(text: String) {
+        if (text.isEmpty()) return
+        withService { service ->
+            textInputSink?.let { runCatching { service.setTextInputSink(it()) } }
+            service.inputText(text)
+        }
+    }
+
+    override fun clickKey(keyCode: Int) = withService { it.clickKey(keyCode) }
+
     /** 手动触摸是 oneway，发不出去就算了；预览本来就是尽力而为 */
     private inline fun withService(action: (RemoteService) -> Unit) {
         val service = servicePort.serviceOrNull() ?: return
@@ -184,6 +198,9 @@ class RemotePreviewPort(
         runCatching {
             service.setMonitorSurface(surface)
             service.setTouchCallback(callbackFor(surface))
+            if (surface != null) {
+                textInputSink?.let { service.setTextInputSink(it()) }
+            }
         }.onFailure { Timber.w(it, "setMonitorSurface failed") }
     }
 

@@ -26,6 +26,8 @@ class RecordingPreviewPort : PreviewPort {
     data class Touch(val x: Int, val y: Int, val action: String, val contact: Int)
 
     val touches = mutableListOf<Touch>()
+    val inputTexts = mutableListOf<String>()
+    val clickedKeys = mutableListOf<Int>()
 
     override fun touchDown(x: Int, y: Int, contact: Int) {
         touches += Touch(x, y, "down", contact)
@@ -37,5 +39,13 @@ class RecordingPreviewPort : PreviewPort {
 
     override fun touchUp(x: Int, y: Int, contact: Int) {
         touches += Touch(x, y, "up", contact)
+    }
+
+    override fun inputText(text: String) {
+        inputTexts += text
+    }
+
+    override fun clickKey(keyCode: Int) {
+        clickedKeys += keyCode
     }
 }

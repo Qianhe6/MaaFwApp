@@ -214,4 +214,10 @@ interface RemoteService {
      * 超级岛的云端鉴权断网即放行，运行通知选「超级岛」时在进度通知期间断开它
      */
     boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 84;
+
+    /** 预览上的手动文本输入：ASCII 走虚拟键盘键码，中文等非键盘字符经无障碍写入虚拟屏焦点输入框 */
+    oneway void inputText(String text) = 94;
+
+    /** 预览上的手动单键点击（如退格、回车、返回） */
+    oneway void clickKey(int keyCode) = 95;
 }

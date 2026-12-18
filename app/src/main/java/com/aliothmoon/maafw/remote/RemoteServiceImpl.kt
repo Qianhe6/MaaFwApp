@@ -421,6 +421,18 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun touchUp(x: Int, y: Int, contact: Int) =
         withVirtualDisplay { InputControlUtils.up(x, y, contact, it) }
 
+    override fun inputText(text: String?) {
+        if (text.isNullOrEmpty()) return
+        withVirtualDisplay { displayId ->
+            TextInputDispatcher.input(text, displayId, null)
+        }
+    }
+
+    override fun clickKey(keyCode: Int) = withVirtualDisplay { displayId ->
+        InputControlUtils.keyDown(keyCode, displayId)
+        InputControlUtils.keyUp(keyCode, displayId)
+    }
+
     private inline fun withVirtualDisplay(action: (Int) -> Unit) {
         if (virtualDisplayMode.get() == DisplayMode.PRIMARY) return
         val displayId = VirtualDisplayManager.getDisplayId()

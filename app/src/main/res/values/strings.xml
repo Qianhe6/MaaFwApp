@@ -30,6 +30,13 @@
     <string name="virtual_display_idle">待机</string>
     <string name="virtual_display_ready">就绪</string>
     <string name="tasks_preview_exit_fullscreen">退出全屏</string>
+    <string name="tasks_preview_show_keyboard">唤醒键盘</string>
+    <string name="tasks_preview_hide_keyboard">收起键盘</string>
+    <string name="tasks_preview_keyboard_placeholder">输入内容后发送至虚拟屏…</string>
+    <string name="tasks_preview_keyboard_send">发送</string>
+    <string name="tasks_preview_keyboard_backspace">退格</string>
+    <string name="tasks_preview_keyboard_enter">回车</string>
+    <string name="tasks_preview_keyboard_back">返回</string>
     <string name="tasks_remove">移除</string>
     <string name="tasks_drag_reorder">拖动排序</string>
     <string name="tasks_rename">重命名</string>

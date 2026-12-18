@@ -30,6 +30,13 @@
     <string name="virtual_display_idle">Idle</string>
     <string name="virtual_display_ready">Ready</string>
     <string name="tasks_preview_exit_fullscreen">Exit fullscreen</string>
+    <string name="tasks_preview_show_keyboard">Show keyboard</string>
+    <string name="tasks_preview_hide_keyboard">Hide keyboard</string>
+    <string name="tasks_preview_keyboard_placeholder">Type text to send to virtual display…</string>
+    <string name="tasks_preview_keyboard_send">Send</string>
+    <string name="tasks_preview_keyboard_backspace">Backspace</string>
+    <string name="tasks_preview_keyboard_enter">Enter</string>
+    <string name="tasks_preview_keyboard_back">Back</string>
     <string name="tasks_remove">Remove</string>
     <string name="tasks_drag_reorder">Drag to reorder</string>
     <string name="tasks_rename">Rename</string>

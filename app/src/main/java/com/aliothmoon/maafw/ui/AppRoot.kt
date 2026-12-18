@@ -780,6 +780,8 @@ fun AppRoot(
                 onTouch = { x, y, action, contact ->
                     viewModel.onIntent(SessionIntent.PreviewTouch(x, y, action, contact))
                 },
+                onInputText = { text -> viewModel.onIntent(SessionIntent.PreviewInputText(text)) },
+                onKey = { keyCode -> viewModel.onIntent(SessionIntent.PreviewKey(keyCode)) },
                 content = previewContent,
             )
         }

@@ -123,9 +123,18 @@ open class FakePrivilegedService : RemoteService {
     override fun clearForcedDisplaySize(): Boolean = true
     override fun setMonitorSurface(surface: Surface?) = Unit
     override fun setTouchCallback(callback: ITouchEventCallback?) = Unit
+    val inputTexts = mutableListOf<String>()
+    val clickedKeys = mutableListOf<Int>()
+
     override fun touchDown(x: Int, y: Int, contact: Int) = Unit
     override fun touchMove(x: Int, y: Int, contact: Int) = Unit
     override fun touchUp(x: Int, y: Int, contact: Int) = Unit
+    override fun inputText(text: String?) {
+        text?.let { inputTexts += it }
+    }
+    override fun clickKey(keyCode: Int) {
+        clickedKeys += keyCode
+    }
     override fun grantPermissions(packageName: String?, uid: Int, permissions: Int): Int = permissions
     override fun isPackageInstalled(packageName: String?): Boolean = true
     override fun setRunnerCallback(callback: IMaaRunnerCallback?) {

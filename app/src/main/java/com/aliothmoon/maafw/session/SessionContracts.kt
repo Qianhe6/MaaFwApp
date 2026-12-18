@@ -352,6 +352,12 @@ sealed interface SessionIntent {
         val contact: Int,
     ) : SessionIntent
 
+    /** 全屏预览手动文本输入（系统键盘发送） */
+    data class PreviewInputText(val text: String) : SessionIntent
+
+    /** 全屏预览手动按键输入（退格/回车/返回等） */
+    data class PreviewKey(val keyCode: Int) : SessionIntent
+
     /** 向当前后端发起授权；不走 guarded，运行中也允许（授权不改配置） */
     data object RequestRemoteAccess : SessionIntent
 

@@ -678,6 +678,8 @@ class SessionViewModel(
                 PreviewTouchAction.Move -> previewPort.touchMove(intent.x, intent.y, intent.contact)
                 PreviewTouchAction.Up -> previewPort.touchUp(intent.x, intent.y, intent.contact)
             }
+            is SessionIntent.PreviewInputText -> previewPort.inputText(intent.text)
+            is SessionIntent.PreviewKey -> previewPort.clickKey(intent.keyCode)
 
             // 提权一律不走 guarded：它不改 UserConfiguration，运行中断了连也得能重授
             SessionIntent.RequestRemoteAccess -> requestRemoteAccess()
