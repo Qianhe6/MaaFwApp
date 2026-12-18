@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.domain.RunMode
 import com.aliothmoon.maafw.privileged.WatchdogState
 import com.aliothmoon.maafw.runner.DisplayResolution
 import com.aliothmoon.maafw.runner.PreviewTouchMarker
@@ -213,6 +215,19 @@ internal fun resolvePreviewBadgeStatus(state: WatchdogState, running: Boolean): 
     else -> PreviewBadgeStatus.RUNNING
 }
 
+/**
+ * 仅在后台虚拟屏模式、特权服务已连接且虚拟屏非待机态时开放手动键盘注入：
+ * 结合 running 避开 2s 看门狗轮询滞后，且保留非 IDLE 状态防止任务刚停下时 0~2s 空窗闪烁。
+ */
+internal fun canInjectPreviewInput(
+    runMode: RunMode,
+    privilegedServiceConnected: Boolean,
+    running: Boolean,
+    watchdogState: WatchdogState,
+): Boolean = runMode == RunMode.BACKGROUND &&
+    privilegedServiceConnected &&
+    (running || watchdogState != WatchdogState.IDLE)
+
 @Composable
 private fun WatchdogStatusBadge(status: PreviewBadgeStatus, modifier: Modifier = Modifier) {
     // 配色、尺寸与文案对齐 MaaMeow VirtualDisplayPreview 右上角状态胶囊；两种坏结局同为红，文字区分指向
@@ -249,6 +264,7 @@ private fun WatchdogStatusBadge(status: PreviewBadgeStatus, modifier: Modifier =
 @Composable
 internal fun FullscreenPreview(
     resolution: DisplayResolution,
+    canInjectInput: Boolean = true,
     onExit: () -> Unit,
     onTouch: (x: Int, y: Int, action: PreviewTouchAction, contact: Int) -> Unit,
     onSendText: (text: String, onResult: (Boolean) -> Unit) -> Unit = { _, _ -> },
@@ -291,6 +307,12 @@ internal fun FullscreenPreview(
         inputFocusManager.clear()
     }
 
+    LaunchedEffect(canInjectInput) {
+        if (!canInjectInput && isInputBarVisible) {
+            dismissInputBar()
+        }
+    }
+
     val exitFullscreen: () -> Unit = {
         dismissInputBar()
         onExit()
@@ -323,7 +345,7 @@ internal fun FullscreenPreview(
         FullscreenPreviewControls(
             containerSize = containerSize,
             cutout = cutoutInsets,
-            canInjectInput = true,
+            canInjectInput = canInjectInput,
             isInputBarVisible = isInputBarVisible,
             dock = dock,
             onDockChange = { dock = it },
@@ -331,7 +353,7 @@ internal fun FullscreenPreview(
             onToggleInputBar = { isInputBarVisible = true },
         )
 
-        if (isInputBarVisible) {
+        if (canInjectInput && isInputBarVisible) {
             VirtualDisplayInputBar(
                 onSendText = onSendText,
                 onSendKey = onSendKey,

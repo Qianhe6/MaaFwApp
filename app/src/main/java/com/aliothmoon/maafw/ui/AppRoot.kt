@@ -111,6 +111,7 @@ import com.aliothmoon.maafw.schedule.ScheduleHealthIssue
 import com.aliothmoon.maafw.schedule.ScheduleIntent
 import com.aliothmoon.maafw.schedule.ScheduleViewModel
 import com.aliothmoon.maafw.runner.PreviewInputFailure
+import com.aliothmoon.maafw.runner.isBusy
 import com.aliothmoon.maafw.session.SessionEffect
 import com.aliothmoon.maafw.session.SessionIntent
 import com.aliothmoon.maafw.session.SessionViewModel
@@ -151,6 +152,7 @@ import com.aliothmoon.maafw.ui.settings.ConfigBackupController
 import com.aliothmoon.maafw.ui.settings.SettingsScreen
 import com.aliothmoon.maafw.ui.tasks.FullscreenPreview
 import com.aliothmoon.maafw.ui.tasks.TasksScreen
+import com.aliothmoon.maafw.ui.tasks.canInjectPreviewInput
 import com.aliothmoon.maafw.ui.tasks.rememberMovablePreview
 import com.aliothmoon.maafw.util.Misc
 import kotlinx.coroutines.launch
@@ -784,6 +786,12 @@ fun AppRoot(
             }
             FullscreenPreview(
                 resolution = fullscreenResolution,
+                canInjectInput = canInjectPreviewInput(
+                    runMode = state.runMode,
+                    privilegedServiceConnected = state.privilegedServiceConnected,
+                    running = state.runner.phase.isBusy,
+                    watchdogState = state.watchdogState,
+                ),
                 onExit = { previewFullscreen = false },
                 onTouch = { x, y, action, contact ->
                     viewModel.onIntent(SessionIntent.PreviewTouch(x, y, action, contact))
